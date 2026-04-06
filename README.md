@@ -52,7 +52,7 @@ Available methods:
 
 **Examples:**
 
-```python
+\`\`\`python
 load("@tavern_helpers.star", "time")
 
 for i in range(0, 3):
@@ -60,16 +60,16 @@ for i in range(0, 3):
     if not resp.failed:
         break
     time.sleep(1)  # Wait 1 second before retry
-```
+\`\`\`
 
 **Methods:**
 
 <a name="starlark-tavern_helpers-time-sleep"></a>
 #### 🅵 starlark\.tavern\_helpers\.time\.sleep
 
-```python
+\`\`\`python
 def sleep(seconds):
-```
+\`\`\`
 
 Sleep for specified seconds\.
 
@@ -79,7 +79,7 @@ Sleep for specified seconds\.
 
 **Examples:**
 
-```python
+\`\`\`python
 time.sleep(0.5)  # Sleep for 500ms
-```
+\`\`\`
 ```
