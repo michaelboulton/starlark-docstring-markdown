@@ -882,6 +882,14 @@ class MarkdownRenderer:
                 ret_line = ret_line[:-2]
             lines.append(f"{indent_str}- {ret_line}")
             lines.append("")
+        if doc.examples:
+            lines.append(f"{indent_str}**Examples:**")
+            lines.append("")
+            for e in doc.examples:
+                lines.append("```python")
+                lines.append(f"{e.description}")
+                lines.append("```")
+                lines.append("")
         if doc.raises:
             lines.append(f"{indent_str}**Raises:**")
             lines.append("")
