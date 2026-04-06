@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
 import docstring_parser
 
+logger = logging.getLogger(__name__)
 
 # Define a protocol for documented items that have a name and fully_qualified_name.
 class DocumentedItem(Protocol):
@@ -425,11 +427,13 @@ def crawl_package(
                 and not file_path.stem.startswith("__")
             ):
                 continue
+            logger.info(f"Parsing {file_path}")
             module = parse_module(
                 file_path, package.fully_qualified_name, include_private, extensions
             )
-            if module.name == "__init__":
-                modules.append(module)
+            modules.append(module)
+
+    logger.info(f"Parsed {len(modules)} modules from {package_path}")
 
     # Add all modules to the package (including nested)
     while modules:
@@ -759,6 +763,7 @@ class MarkdownRenderer:
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(
         description="Crawl a Python package and extract docstrings into Markdown."
     )
