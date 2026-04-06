@@ -151,22 +151,6 @@ def parse_module_docstring(module_ast: ast.Module) -> docstring_parser.Docstring
     return docstring_parser.parse(raw_doc) if raw_doc else None
 
 
-def parse_module_exports(module_ast: ast.Module) -> list[str]:
-    """Extract __all__ exports from an __init__.py module if present."""
-    exports: list[str] = []
-    for node in module_ast.body:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "__all__":
-                    if isinstance(node.value, (ast.List, ast.Tuple)):
-                        for elt in node.value.elts:
-                            value = get_string_value(elt)
-                            if value:
-                                exports.append(value)
-                    break
-    return exports
-
-
 def parse_module_functions(
     module_ast: ast.Module,
     module: Module,
@@ -262,58 +246,11 @@ def parse_module_structs(
         module.structs.append(struct)
 
 
-def parse_module_submodules(
-    module: Module,
-    file_path: Path,
-    include_private: bool,
-    extensions: set[str],
-    processed_files: set[Path],
-) -> None:
-    """Parse submodules of a module (subdirectories with __init__.py and standalone files)."""
-    for entry in file_path.parent.iterdir():
-        init_py = entry / "__init__.py"
-        init_pyi = entry / "__init__.pyi"
-        if init_py.is_file() or init_pyi.is_file():
-            init_file = init_py if init_py.is_file() else init_pyi
-            if init_file not in processed_files:
-                processed_files.add(init_file)
-                submodule = parse_module(
-                    init_file,
-                    f"{module.fully_qualified_name}.{entry.name}",
-                    include_private,
-                    extensions,
-                )
-                module.submodules.append(submodule)
-        elif entry.suffix in extensions and entry.stem != "__init__":
-            if (
-                not include_private
-                and entry.name.startswith("_")
-                and not entry.name.startswith("__")
-            ):
-                continue
-            if entry not in processed_files:
-                processed_files.add(entry)
-                submodule = parse_module(
-                    entry,
-                    f"{module.fully_qualified_name}",
-                    include_private,
-                    extensions,
-                )
-                module.submodules.append(submodule)
-
-
 def parse_module(
     file_path: Path,
     fully_qualified_name: str,
-    include_private: bool,
-    extensions: set[str] | None = None,
-    processed_files: set[Path] | None = None,
 ) -> Module:
     """Parse a single module file into a Module dataclass instance."""
-    if extensions is None:
-        extensions = {".py", ".pyi"}
-    if processed_files is None:
-        processed_files = set()
     with file_path.open("r", encoding="utf8") as f:
         source = f.read()
     module_ast = ast.parse(source, filename=str(file_path))
@@ -331,11 +268,6 @@ def parse_module(
     )
     parse_module_functions(module_ast, module, file_path)
     parse_module_structs(module_ast, module, file_path)
-    if mod_name == "__init__":
-        module.exports = parse_module_exports(module_ast)
-        parse_module_submodules(
-            module, file_path, include_private, extensions, processed_files
-        )
     return module
 
 
@@ -351,10 +283,9 @@ def crawl_modules(
     are excluded.
     """
     if extensions is None:
-        extensions = {".py", ".pyi"}
+        extensions = {".star"}
     pkg_name = package_path.name
     modules: list[Module] = []
-    processed_files: set[Path] = set()
 
     for ext in extensions:
         for file_path in sorted(package_path.glob(f"*{ext}")):
@@ -365,9 +296,7 @@ def crawl_modules(
             ):
                 continue
             logger.info(f"Parsing {file_path}")
-            module = parse_module(
-                file_path, pkg_name, include_private, extensions, processed_files
-            )
+            module = parse_module(file_path, pkg_name)
             modules.append(module)
 
     logger.info(f"Parsed {len(modules)} modules from {package_path}")
@@ -699,8 +628,8 @@ def main() -> None:
     parser.add_argument(
         "--extensions",
         nargs="+",
-        default=[".py", ".pyi"],
-        help="File extensions to process (default: .py .pyi)",
+        default=[".star"],
+        help="File extensions to process (default: .star)",
     )
     args = parser.parse_args()
     package_dir = Path(args.package_path)

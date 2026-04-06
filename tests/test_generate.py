@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from python_docstring_markdown import crawl_package
-from python_docstring_markdown.generate import MarkdownRenderer
+from starlark_docstring_markdown.generate import MarkdownRenderer
 
 
 @pytest.fixture(scope="session")

@@ -1,26 +1,18 @@
 [project]
-name = "python-docstring-markdown"
-version = "0.4.0"
-description = "Generates Markdown documentation from Python module dosctrings"
-authors = [
-    {name = "Chris Riccomini", email = "criccomini@apache.org"},
-]
+name = "starlark-docstring-markdown"
+version = "0.4.10"
+description = "Generates Markdown documentation from Starlark module dosctrings"
 dependencies = ["docstring-parser-fork>=0.0.12"]
 requires-python = ">=3.10"
 readme = "README.md"
-license = {text = "CC-0"}
+license = { text = "CC-0" }
 
 [project.scripts]
-python-docstring-markdown = "python_docstring_markdown.generate:main"
+starlark-docstring-markdown = "starlark_docstring_markdown.generate:main"
 
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12"]
 build-backend = "uv_build"
-
-[project.urls]
-documentation = "https://github.com/criccomini/python-docstring-markdown/blob/main/DOCUMENTATION.md"
-repository = "https://github.com/criccomini/python-docstring-markdown"
-issues = "https://github.com/criccomini/python-docstring-markdown/issues"
 
 [tool.isort]
 profile = "black"
@@ -33,7 +25,7 @@ fail-under = 7
 max-line-length = 120
 
 [tool.pyright]
-include = ["src/python_docstring_markdown/"]
+include = ["src/starlark_docstring_markdown/"]
 pythonPlatform = "All"
 
 [dependency-groups]
