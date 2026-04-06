@@ -25,6 +25,7 @@ import docstring_parser
 
 logger = logging.getLogger(__name__)
 
+
 # Define a protocol for documented items that have a name and fully_qualified_name.
 class DocumentedItem(Protocol):
     name: str
@@ -51,6 +52,7 @@ class Module:
     constants: list[Constant] = field(default_factory=list)
     functions: list[Function] = field(default_factory=list)
     classes: list[Class] = field(default_factory=list)
+    structs: list[Struct] = field(default_factory=list)
     exports: list[str] = field(default_factory=list)
 
 
@@ -83,6 +85,19 @@ class Constant:
     fully_qualified_name: str  # e.g. foo.bar.MY_CONSTANT
     value: str  # the string representation of the value
     type: str | None = None  # the constant's type, if available
+
+
+@dataclass
+class Struct:
+    """Represents a struct object created via struct(...)."""
+
+    path: Path
+    name: str  # struct variable name
+    fully_qualified_name: str  # e.g. foo.bar.time
+    docstring: docstring_parser.Docstring | None = None
+    functions: list[Function] = field(
+        default_factory=list
+    )  # methods/fields of the struct
 
 
 # --- Helper functions ---
@@ -334,6 +349,92 @@ def parse_module_classes(
             module.classes.append(cls)
 
 
+def parse_module_structs(
+    module_ast: ast.Module,
+    module: Module,
+    file_path: Path,
+    include_private: bool,
+) -> None:
+    """Parse struct definitions in a module.
+
+    A struct is detected as an assignment like:
+        time = struct(sleep=_time_sleep)
+
+    The struct's docstring is the string literal following the assignment.
+    The functions passed to the struct are extracted and documented as methods.
+    """
+    # Build a map of function names to their Function objects for lookup
+    func_map = {func.name: func for func in module.functions}
+
+    for i, node in enumerate(module_ast.body):
+        # Look for assignments where the value is a call to struct(...)
+        if not isinstance(node, ast.Assign):
+            continue
+        if len(node.targets) != 1:
+            continue
+        if not isinstance(node.targets[0], ast.Name):
+            continue
+
+        target_name = node.targets[0].id
+        if not should_include(target_name, include_private):
+            continue
+
+        # Check if the value is a call to struct(...)
+        if not isinstance(node.value, ast.Call):
+            continue
+        if not isinstance(node.value.func, ast.Name):
+            continue
+        if node.value.func.id != "struct":
+            continue
+
+        # Extract the struct's docstring (the string literal following the assignment)
+        struct_doc = None
+        if i + 1 < len(module_ast.body):
+            next_node = module_ast.body[i + 1]
+            if isinstance(next_node, ast.Expr) and isinstance(
+                next_node.value, ast.Constant
+            ):
+                if isinstance(next_node.value.value, str):
+                    struct_doc = docstring_parser.parse(next_node.value.value)
+
+        # Extract functions passed to the struct
+        struct_funcs: list[Function] = []
+        for keyword in node.value.keywords:
+            if not isinstance(keyword.arg, str):
+                continue
+            func_name = keyword.arg
+            # Check if the value is a Name referencing a function
+            if isinstance(keyword.value, ast.Name):
+                ref_name = keyword.value.id
+                if ref_name in func_map:
+                    # Use the referenced function's docstring
+                    ref_func = func_map[ref_name]
+                    # Create a new Function with the struct's fully qualified name
+                    fq_name = f"{module.fully_qualified_name}.{target_name}.{func_name}"
+                    # Replace the function name in the signature with the struct method name
+                    signature = ref_func.signature.replace(
+                        f"def {ref_name}(", f"def {func_name}(", 1
+                    )
+                    struct_func = Function(
+                        path=file_path,
+                        name=func_name,
+                        fully_qualified_name=fq_name,
+                        signature=signature,
+                        docstring=ref_func.docstring,
+                    )
+                    struct_funcs.append(struct_func)
+
+        fq_name = f"{module.fully_qualified_name}.{target_name}"
+        struct = Struct(
+            path=file_path,
+            name=target_name,
+            fully_qualified_name=fq_name,
+            docstring=struct_doc,
+            functions=struct_funcs,
+        )
+        module.structs.append(struct)
+
+
 def parse_module_submodules(
     module: Module,
     file_path: Path,
@@ -390,11 +491,13 @@ def parse_module(
         constants=[],
         functions=[],
         classes=[],
+        structs=[],
         exports=[],
     )
     parse_module_constants(module_ast, module, file_path, include_private)
     parse_module_functions(module_ast, module, file_path, include_private)
     parse_module_classes(module_ast, module, file_path, include_private)
+    parse_module_structs(module_ast, module, file_path, include_private)
     if mod_name == "__init__":
         module.exports = parse_module_exports(module_ast)
         parse_module_submodules(module, file_path, include_private, extensions)
@@ -431,7 +534,8 @@ def crawl_package(
             module = parse_module(
                 file_path, package.fully_qualified_name, include_private, extensions
             )
-            modules.append(module)
+            if module.name == "__init__":
+                modules.append(module)
 
     logger.info(f"Parsed {len(modules)} modules from {package_path}")
 
@@ -527,7 +631,7 @@ class MarkdownRenderer:
     ) -> list[str]:
         """
         Render a module section that includes the module's signature (if any), its docstring details,
-        and a table of contents linking to its classes, functions, constants, exports, and submodules.
+        and a table of contents linking to its classes, functions, constants, structs, exports, and submodules.
         """
         lines: list[str] = []
         header_prefix = "#" * level
@@ -562,12 +666,25 @@ class MarkdownRenderer:
             lines.append("- **Classes:**")
             for cls in module.classes:
                 lines.extend(self.render_class_toc(module, cls, indent=1))
+        if module.structs:
+            lines.append("- **Structs:**")
+            for struct in module.structs:
+                lines.append(
+                    "  " * 1
+                    + f"- 🆂 [{escaped_markdown(struct.name)}]({self.link(module, struct)})"
+                )
         if module.exports:
             lines.append(
                 f"- **[Exports](#{self.anchor(module.fully_qualified_name)}-exports)**"
             )
 
-        if module.constants or module.functions or module.classes or module.exports:
+        if (
+            module.constants
+            or module.functions
+            or module.classes
+            or module.structs
+            or module.exports
+        ):
             lines.append("")
 
         # Detailed sections.
@@ -588,6 +705,12 @@ class MarkdownRenderer:
             lines.append("")
             for cls in module.classes:
                 lines.extend(self.render_class_details(cls, level=level + 1))
+            lines.append("")
+        if module.structs:
+            lines.append(f"{header_prefix}# Structs")
+            lines.append("")
+            for struct in module.structs:
+                lines.extend(self.render_struct(struct, level=level + 1))
             lines.append("")
         if module.exports:
             lines.append(
@@ -642,6 +765,30 @@ class MarkdownRenderer:
             # Flatten all nested classes in this class.
             for nested in cls.classes:
                 lines.extend(self.render_class_details(nested, level=level))
+            lines.append("")
+        lines.pop()
+        return lines
+
+    def render_struct(self, struct: Struct, level: int) -> list[str]:
+        """
+        Render detailed documentation for a struct including its docstring details
+        and its methods (functions).
+        """
+        lines: list[str] = []
+        header_prefix = "#" * level
+        lines.append(f'<a name="{self.anchor(struct.fully_qualified_name)}"></a>')
+        lines.append(
+            f"{header_prefix} 🆂 {escaped_markdown(struct.fully_qualified_name)}"
+        )
+        lines.append("")
+        if struct.docstring:
+            lines.extend(self.render_docstring(struct.docstring))
+            lines.append("")
+        if struct.functions:
+            lines.append("**Methods:**")
+            lines.append("")
+            for func in struct.functions:
+                lines.extend(self.render_function(func, level=level + 1))
             lines.append("")
         lines.pop()
         return lines
