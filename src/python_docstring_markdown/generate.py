@@ -336,6 +336,7 @@ def parse_module_submodules(
     module: Module,
     file_path: Path,
     include_private: bool,
+    extensions: set[str],
 ) -> None:
     """Parse submodules of a module."""
     for entry in file_path.parent.iterdir():
@@ -349,7 +350,7 @@ def parse_module_submodules(
                 include_private,
             )
             module.submodules.append(submodule)
-        elif entry.suffix in {".py", ".pyi"} and entry.stem != "__init__":
+        elif entry.suffix in extensions and entry.stem != "__init__":
             if (
                 not include_private
                 and entry.name.startswith("_")
@@ -368,8 +369,11 @@ def parse_module(
     file_path: Path,
     fully_qualified_name: str,
     include_private: bool,
+    extensions: set[str] | None = None,
 ) -> Module:
     """Parse a single module file into a Module dataclass instance."""
+    if extensions is None:
+        extensions = {".py", ".pyi"}
     with file_path.open("r", encoding="utf8") as f:
         source = f.read()
     module_ast = ast.parse(source, filename=str(file_path))
@@ -391,34 +395,41 @@ def parse_module(
     parse_module_classes(module_ast, module, file_path, include_private)
     if mod_name == "__init__":
         module.exports = parse_module_exports(module_ast)
-        parse_module_submodules(module, file_path, include_private)
+        parse_module_submodules(module, file_path, include_private, extensions)
     return module
 
 
-def crawl_package(package_path: Path, include_private: bool = False) -> Package:
-    """Recursively crawl the package directory, parsing each .py or .pyi file as a Module.
+def crawl_package(
+    package_path: Path,
+    include_private: bool = False,
+    extensions: set[str] | None = None,
+) -> Package:
+    """Recursively crawl the package directory, parsing each file with matching extension as a Module.
 
     If include_private is False, items (functions, classes, constants, submodules)
     whose names start with a single underscore (but not dunder names like __init__)
     are excluded.
     """
+    if extensions is None:
+        extensions = {".py", ".pyi"}
     pkg_name = package_path.name
     package = Package(
         path=package_path, name=pkg_name, fully_qualified_name=pkg_name, modules=[]
     )
     modules = []
-    for file_path in sorted(
-        list(package_path.glob("*.py")) + list(package_path.glob("*.pyi"))
-    ):
-        if (
-            not include_private
-            and file_path.stem.startswith("_")
-            and not file_path.stem.startswith("__")
-        ):
-            continue
-        module = parse_module(file_path, package.fully_qualified_name, include_private)
-        if module.name == "__init__":
-            modules.append(module)
+    for ext in extensions:
+        for file_path in sorted(package_path.glob(f"*{ext}")):
+            if (
+                not include_private
+                and file_path.stem.startswith("_")
+                and not file_path.stem.startswith("__")
+            ):
+                continue
+            module = parse_module(
+                file_path, package.fully_qualified_name, include_private, extensions
+            )
+            if module.name == "__init__":
+                modules.append(module)
 
     # Add all modules to the package (including nested)
     while modules:
@@ -762,6 +773,12 @@ def main() -> None:
         action="store_true",
         help="Include private functions, classes, and constants (names starting with '_')",
     )
+    parser.add_argument(
+        "--extensions",
+        nargs="+",
+        default=[".py", ".pyi"],
+        help="File extensions to process (default: .py .pyi)",
+    )
     args = parser.parse_args()
     package_dir = Path(args.package_path)
 
@@ -769,7 +786,10 @@ def main() -> None:
         print(f"Error: {package_dir} is not a directory.")
         return
 
-    package = crawl_package(package_dir, include_private=args.include_private)
+    extensions = set(args.extensions)
+    package = crawl_package(
+        package_dir, include_private=args.include_private, extensions=extensions
+    )
     renderer = MarkdownRenderer()
 
     output_path = Path(args.output_path)

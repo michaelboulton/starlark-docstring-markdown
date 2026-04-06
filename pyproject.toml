@@ -10,6 +10,9 @@ requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "CC-0"}
 
+[project.scripts]
+python-docstring-markdown = "python_docstring_markdown.generate:main"
+
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12"]
 build-backend = "uv_build"
@@ -18,16 +21,6 @@ build-backend = "uv_build"
 documentation = "https://github.com/criccomini/python-docstring-markdown/blob/main/DOCUMENTATION.md"
 repository = "https://github.com/criccomini/python-docstring-markdown"
 issues = "https://github.com/criccomini/python-docstring-markdown/issues"
-
-[tool.pdm]
-distribution = true
-
-[tool.pdm.scripts]
-run-autoflake = "autoflake --remove-all-unused-imports --in-place --recursive src/python_docstring_markdown/ tests/"
-run-black = "black src/python_docstring_markdown/ tests/"
-run-isort = "isort src/python_docstring_markdown/ tests/"
-style = { composite = ["run-black", "run-isort", "run-autoflake"] }
-test = "pytest"
 
 [tool.isort]
 profile = "black"
