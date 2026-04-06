@@ -70,19 +70,6 @@ class Struct:
 # --- Helper functions ---
 
 
-def should_include(name: str, include_private: bool) -> bool:
-    """
-    Returns True if the given name should be included based on the value
-    of include_private. Always include dunder names like __init__.
-    """
-    if include_private:
-        return True
-    # Exclude names starting with a single underscore.
-    if name.startswith("_") and not (name.startswith("__") and name.endswith("__")):
-        return False
-    return True
-
-
 def get_string_value(node: ast.AST) -> str | None:
     """Extract a string from an AST node representing a constant."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -184,13 +171,10 @@ def parse_module_functions(
     module_ast: ast.Module,
     module: Module,
     file_path: Path,
-    include_private: bool,
 ) -> None:
     """Parse top-level functions in a module."""
     for node in module_ast.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if not should_include(node.name, include_private):
-                continue
             func = parse_function(node, file_path, parent=module)
             module.functions.append(func)
 
@@ -199,7 +183,6 @@ def parse_module_structs(
     module_ast: ast.Module,
     module: Module,
     file_path: Path,
-    include_private: bool,
 ) -> None:
     """Parse struct definitions in a module.
 
@@ -222,8 +205,6 @@ def parse_module_structs(
             continue
 
         target_name = node.targets[0].id
-        if not should_include(target_name, include_private):
-            continue
 
         # Check if the value is a call to struct(...)
         if not isinstance(node.value, ast.Call):
@@ -348,8 +329,8 @@ def parse_module(
         structs=[],
         exports=[],
     )
-    parse_module_functions(module_ast, module, file_path, include_private)
-    parse_module_structs(module_ast, module, file_path, include_private)
+    parse_module_functions(module_ast, module, file_path)
+    parse_module_structs(module_ast, module, file_path)
     if mod_name == "__init__":
         module.exports = parse_module_exports(module_ast)
         parse_module_submodules(
@@ -419,7 +400,12 @@ def escaped_markdown(text: str) -> str:
 
 
 class MarkdownRenderer:
-    def render(self, modules: list[Module], output_path: Path | None = None) -> None:
+    def render(
+        self,
+        modules: list[Module],
+        output_path: Path | None = None,
+        include_private: bool = False,
+    ) -> None:
         """
         Render the given modules as Markdown. If output_path is None or '-', output to stdout.
         If output_path is a directory, each module gets its own file; otherwise, all modules go into one file.
@@ -455,7 +441,9 @@ class MarkdownRenderer:
             output_path.mkdir(parents=True, exist_ok=True)
             for module in modules:
                 file_name = self.link(module, is_in_file=is_one_file)
-                module_lines = self.render_module(module, is_one_file=is_one_file)
+                module_lines = self.render_module(
+                    module, is_one_file=is_one_file, include_private=include_private
+                )
                 module_lines.append("")
                 module_output = "\n".join(module_lines)
                 file_path = output_path / file_name
@@ -465,7 +453,11 @@ class MarkdownRenderer:
             (output_path / "index.md").write_text("\n".join(lines), encoding="utf8")
 
     def render_module(
-        self, module: Module, level: int = 2, is_one_file: bool = True
+        self,
+        module: Module,
+        level: int = 2,
+        is_one_file: bool = True,
+        include_private: bool = False,
     ) -> list[str]:
         """
         Render a module section that includes the module's signature (if any), its docstring details,
@@ -489,7 +481,7 @@ class MarkdownRenderer:
         if module.functions:
             lines.append("- **Functions:**")
             for func in module.functions:
-                if func.name.startswith("_"):
+                if func.name.startswith("_") and not include_private:
                     continue
                 lines.append(
                     "  " * 1
@@ -515,7 +507,7 @@ class MarkdownRenderer:
             lines.append(f"{header_prefix}# Functions")
             lines.append("")
             for func in module.functions:
-                if func.name.startswith("_"):
+                if func.name.startswith("_") and not include_private:
                     continue
                 lines.extend(self.render_function(func, level=level + 1))
             lines.append("")
@@ -724,7 +716,7 @@ def main() -> None:
     renderer = MarkdownRenderer()
 
     output_path = Path(args.output_path)
-    renderer.render(modules, output_path)
+    renderer.render(modules, output_path, include_private=args.include_private)
 
 
 if __name__ == "__main__":
