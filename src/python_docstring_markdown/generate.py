@@ -173,9 +173,9 @@ def build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 
 
 def parse_function(
-    node: ast.FunctionDef | ast.AsyncFunctionDef,
-    file_path: Path,
-    parent: Class | Module,
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+        file_path: Path,
+        parent: Class | Module,
 ) -> Function:
     """Parse a function or method node into a Function dataclass instance."""
     signature = build_signature(node)
@@ -192,7 +192,7 @@ def parse_function(
 
 
 def parse_class(
-    node: ast.ClassDef, parent: Module | Class, file_path: Path, include_private: bool
+        node: ast.ClassDef, parent: Module | Class, file_path: Path, include_private: bool
 ) -> Class:
     """Parse a class node into a Class dataclass instance and process its methods and nested classes."""
     raw_doc = ast.get_docstring(node)
@@ -253,10 +253,10 @@ def parse_module_exports(module_ast: ast.Module) -> list[str]:
 
 
 def parse_module_constants(
-    module_ast: ast.Module,
-    module: Module,
-    file_path: Path,
-    include_private: bool,
+        module_ast: ast.Module,
+        module: Module,
+        file_path: Path,
+        include_private: bool,
 ) -> None:
     """Parse constants defined in a module.
 
@@ -270,10 +270,10 @@ def parse_module_constants(
             if isinstance(node, ast.Assign):
                 for target in node.targets:
                     if (
-                        isinstance(target, ast.Name)
-                        and target.id.isupper()
-                        and target.id != "__ALL__"
-                        and should_include(target.id, include_private)
+                            isinstance(target, ast.Name)
+                            and target.id.isupper()
+                            and target.id != "__ALL__"
+                            and should_include(target.id, include_private)
                     ):
                         type_annotation = None
                         if hasattr(node, "type_comment") and node.type_comment:
@@ -292,10 +292,10 @@ def parse_module_constants(
             # Process annotated assignments.
             elif isinstance(node, ast.AnnAssign):
                 if (
-                    isinstance(node.target, ast.Name)
-                    and node.target.id.isupper()
-                    and node.target.id != "__ALL__"
-                    and should_include(node.target.id, include_private)
+                        isinstance(node.target, ast.Name)
+                        and node.target.id.isupper()
+                        and node.target.id != "__ALL__"
+                        and should_include(node.target.id, include_private)
                 ):
                     type_annotation = (
                         ast.unparse(node.annotation) if node.annotation else None
@@ -315,10 +315,10 @@ def parse_module_constants(
 
 
 def parse_module_functions(
-    module_ast: ast.Module,
-    module: Module,
-    file_path: Path,
-    include_private: bool,
+        module_ast: ast.Module,
+        module: Module,
+        file_path: Path,
+        include_private: bool,
 ) -> None:
     """Parse top-level functions in a module."""
     for node in module_ast.body:
@@ -330,10 +330,10 @@ def parse_module_functions(
 
 
 def parse_module_classes(
-    module_ast: ast.Module,
-    module: Module,
-    file_path: Path,
-    include_private: bool,
+        module_ast: ast.Module,
+        module: Module,
+        file_path: Path,
+        include_private: bool,
 ) -> None:
     """Parse classes in a module."""
     for node in module_ast.body:
@@ -350,10 +350,10 @@ def parse_module_classes(
 
 
 def parse_module_structs(
-    module_ast: ast.Module,
-    module: Module,
-    file_path: Path,
-    include_private: bool,
+        module_ast: ast.Module,
+        module: Module,
+        file_path: Path,
+        include_private: bool,
 ) -> None:
     """Parse struct definitions in a module.
 
@@ -392,7 +392,7 @@ def parse_module_structs(
         if i + 1 < len(module_ast.body):
             next_node = module_ast.body[i + 1]
             if isinstance(next_node, ast.Expr) and isinstance(
-                next_node.value, ast.Constant
+                    next_node.value, ast.Constant
             ):
                 if isinstance(next_node.value.value, str):
                     struct_doc = docstring_parser.parse(next_node.value.value)
@@ -436,47 +436,57 @@ def parse_module_structs(
 
 
 def parse_module_submodules(
-    module: Module,
-    file_path: Path,
-    include_private: bool,
-    extensions: set[str],
+        module: Module,
+        file_path: Path,
+        include_private: bool,
+        extensions: set[str],
+        processed_files: set[Path],
 ) -> None:
-    """Parse submodules of a module."""
+    """Parse submodules of a module (subdirectories with __init__.py and standalone files)."""
     for entry in file_path.parent.iterdir():
         init_py = entry / "__init__.py"
         init_pyi = entry / "__init__.pyi"
         if init_py.is_file() or init_pyi.is_file():
             init_file = init_py if init_py.is_file() else init_pyi
-            submodule = parse_module(
-                init_file,
-                f"{module.fully_qualified_name}.{entry.name}",
-                include_private,
-            )
-            module.submodules.append(submodule)
+            if init_file not in processed_files:
+                processed_files.add(init_file)
+                submodule = parse_module(
+                    init_file,
+                    f"{module.fully_qualified_name}.{entry.name}",
+                    include_private,
+                    extensions,
+                )
+                module.submodules.append(submodule)
         elif entry.suffix in extensions and entry.stem != "__init__":
             if (
-                not include_private
-                and entry.name.startswith("_")
-                and not entry.name.startswith("__")
+                    not include_private
+                    and entry.name.startswith("_")
+                    and not entry.name.startswith("__")
             ):
                 continue
-            submodule = parse_module(
-                entry,
-                f"{module.fully_qualified_name}",
-                include_private,
-            )
-            module.submodules.append(submodule)
+            if entry not in processed_files:
+                processed_files.add(entry)
+                submodule = parse_module(
+                    entry,
+                    f"{module.fully_qualified_name}",
+                    include_private,
+                    extensions,
+                )
+                module.submodules.append(submodule)
 
 
 def parse_module(
-    file_path: Path,
-    fully_qualified_name: str,
-    include_private: bool,
-    extensions: set[str] | None = None,
+        file_path: Path,
+        fully_qualified_name: str,
+        include_private: bool,
+        extensions: set[str] | None = None,
+        processed_files: set[Path] | None = None,
 ) -> Module:
     """Parse a single module file into a Module dataclass instance."""
     if extensions is None:
         extensions = {".py", ".pyi"}
+    if processed_files is None:
+        processed_files = set()
     with file_path.open("r", encoding="utf8") as f:
         source = f.read()
     module_ast = ast.parse(source, filename=str(file_path))
@@ -500,14 +510,16 @@ def parse_module(
     parse_module_structs(module_ast, module, file_path, include_private)
     if mod_name == "__init__":
         module.exports = parse_module_exports(module_ast)
-        parse_module_submodules(module, file_path, include_private, extensions)
+        parse_module_submodules(
+            module, file_path, include_private, extensions, processed_files
+        )
     return module
 
 
 def crawl_package(
-    package_path: Path,
-    include_private: bool = False,
-    extensions: set[str] | None = None,
+        package_path: Path,
+        include_private: bool = False,
+        extensions: set[str] | None = None,
 ) -> Package:
     """Recursively crawl the package directory, parsing each file with matching extension as a Module.
 
@@ -525,17 +537,16 @@ def crawl_package(
     for ext in extensions:
         for file_path in sorted(package_path.glob(f"*{ext}")):
             if (
-                not include_private
-                and file_path.stem.startswith("_")
-                and not file_path.stem.startswith("__")
+                    not include_private
+                    and file_path.stem.startswith("_")
+                    and not file_path.stem.startswith("__")
             ):
                 continue
             logger.info(f"Parsing {file_path}")
             module = parse_module(
                 file_path, package.fully_qualified_name, include_private, extensions
             )
-            if module.name == "__init__":
-                modules.append(module)
+            modules.append(module)
 
     logger.info(f"Parsed {len(modules)} modules from {package_path}")
 
@@ -572,7 +583,7 @@ class MarkdownRenderer:
         If output_path is a directory, each module gets its own file; otherwise, all modules go into one file.
         """
         is_one_file = (
-            output_path is None or output_path.is_file() or output_path.suffix != ""
+                output_path is None or output_path.is_file() or output_path.suffix != ""
         )
         lines = []
         lines.append(f"# `{package.name}`")
@@ -627,7 +638,7 @@ class MarkdownRenderer:
         return lines
 
     def render_module(
-        self, module: Module, level: int = 2, is_one_file: bool = True
+            self, module: Module, level: int = 2, is_one_file: bool = True
     ) -> list[str]:
         """
         Render a module section that includes the module's signature (if any), its docstring details,
@@ -658,6 +669,8 @@ class MarkdownRenderer:
         if module.functions:
             lines.append("- **Functions:**")
             for func in module.functions:
+                if func.name.startswith("_"):
+                    continue
                 lines.append(
                     "  " * 1
                     + f"- 🅵 [{escaped_markdown(func.name)}]({self.link(module, func)})"
@@ -679,11 +692,11 @@ class MarkdownRenderer:
             )
 
         if (
-            module.constants
-            or module.functions
-            or module.classes
-            or module.structs
-            or module.exports
+                module.constants
+                or module.functions
+                or module.classes
+                or module.structs
+                or module.exports
         ):
             lines.append("")
 
@@ -698,6 +711,8 @@ class MarkdownRenderer:
             lines.append(f"{header_prefix}# Functions")
             lines.append("")
             for func in module.functions:
+                if func.name.startswith("_"):
+                    continue
                 lines.extend(self.render_function(func, level=level + 1))
             lines.append("")
         if module.classes:
@@ -784,6 +799,8 @@ class MarkdownRenderer:
         if struct.docstring:
             lines.extend(self.render_docstring(struct.docstring))
             lines.append("")
+
+        logger.info(f"Rendering struct {struct.fully_qualified_name}: {struct}")
         if struct.functions:
             lines.append("**Methods:**")
             lines.append("")
@@ -814,7 +831,7 @@ class MarkdownRenderer:
         return lines
 
     def render_docstring(
-        self, doc: docstring_parser.Docstring, indent: int = 0
+            self, doc: docstring_parser.Docstring, indent: int = 0
     ) -> list[str]:
         """
         Render detailed docstring information including description, parameters,
@@ -887,10 +904,10 @@ class MarkdownRenderer:
         return fq_name.replace(".", "-")
 
     def link(
-        self,
-        module: Module,
-        item: DocumentedItem | None = None,
-        is_in_file: bool = True,
+            self,
+            module: Module,
+            item: DocumentedItem | None = None,
+            is_in_file: bool = True,
     ) -> str:
         """
         Generate a link to a fully qualified name.
@@ -918,7 +935,7 @@ def main() -> None:
     parser.add_argument(
         "output_path",
         help="Path to write the Markdown file(s)"
-        "Can be a directory or a single file. If a directory, each module will get its own file.",
+             "Can be a directory or a single file. If a directory, each module will get its own file.",
     )
     parser.add_argument(
         "--include-private",
