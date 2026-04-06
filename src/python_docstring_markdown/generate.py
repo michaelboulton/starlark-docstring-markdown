@@ -628,6 +628,7 @@ class MarkdownRenderer:
         type_str = f": {const.type}" if const.type else ""
         # Constant header with an HTML anchor.
         lines.append(f'<a name="{self.anchor(const.fully_qualified_name)}"></a>')
+        logger.info(f"Rendering constant {const.fully_qualified_name}")
         lines.append(
             f"{header_prefix} 🆅 {escaped_markdown(const.fully_qualified_name)}"
         )
@@ -791,16 +792,16 @@ class MarkdownRenderer:
         """
         lines: list[str] = []
         header_prefix = "#" * level
-        lines.append(f'<a name="{self.anchor(struct.fully_qualified_name)}"></a>')
+        lines.append(f'<a name="{self.anchor(struct.name)}"></a>')
         lines.append(
-            f"{header_prefix} 🆂 {escaped_markdown(struct.fully_qualified_name)}"
+            f"{header_prefix} 🆂 {escaped_markdown(struct.name)}"
         )
         lines.append("")
         if struct.docstring:
             lines.extend(self.render_docstring(struct.docstring))
             lines.append("")
 
-        logger.info(f"Rendering struct {struct.fully_qualified_name}: {struct}")
+        logger.info(f"Rendering struct {struct.fully_qualified_name}")
         if struct.functions:
             lines.append("**Methods:**")
             lines.append("")
