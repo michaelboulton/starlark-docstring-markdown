@@ -3,67 +3,83 @@
 A Python module and CLI that walks a Python package/directory and outputs a Markdown file from all docstrings in the
 package.
 
-Tools like mkdocs and readthedocs are overkill for many small Python projects. This project exists to provide a simple
-way to generate Markdown documentation that can be stored alongside your code in Github.
+This project is a fork of [python-docstring-markdown](https://github.com/criccomini/python-docstring-markdown) that
+looks for [Starlark](https://github.com/bazelbuild/starlark) files (in particular, starlark files used
+by [Tavern](https://github.com/taverntesting/tavern)) instead of Python.
 
-## Features
+## Example
 
-- Crawls the packages, modules, classes, functions, and methods using the `ast` module
-- Auto-detects ReST, Google, Numpydoc-style and Epydoc docstrings using [
-  `docstring-parser-fork`](https://pypi.org/project/docstring-parser-fork/)
-- Generates a table of contents with anchor links
-- Tracks and documents module exports (`__all__`)
-- Preserves module hierarchy in documentation
-- Handles nested classes and functions
+```starlark
+def _time_sleep(seconds):
+    """Sleep for specified seconds.
 
-## Installation
+    Args:
+        seconds: Number of seconds to sleep (can be float)
 
-```bash
-pip install python-docstring-markdown
-```
+    Example:
+        time.sleep(0.5)  # Sleep for 500ms
+    """
+    __time_sleep(seconds)
 
-## Usage
 
-### Command Line
+time = struct(sleep=_time_sleep)
+"""Time utilities for delays and timing operations.
 
-```bash
-python -m python_docstring_markdown <package_dir> <output_path>
-```
-
-Arguments:
-
-- `package_dir`: Path to your Python package directory.
-- `output_path`: Path where the Markdown documentation file will be saved. A path that ends in `.md` will result in a
-  single file. A directory path will result in one `.md` per-module.
+Available methods:
+    sleep(seconds): Pause execution for given seconds
 
 Example:
+    load("@tavern_helpers.star", "time")
 
-```bash
-python -m python_docstring_markdown ./src/my_package docs/api.md
+    for i in range(0, 3):
+        resp = run_stage("poll", continue_on_fail=True)
+        if not resp.failed:
+            break
+        time.sleep(1)  # Wait 1 second before retry
+"""
 ```
 
-### Python API
+Results in:
+
+```markdown
+<a name="time"></a>
+### 🆂 time
+
+Time utilities for delays and timing operations\.
+
+Available methods:
+    sleep\(seconds\): Pause execution for given seconds
+
+**Examples:**
 
 ```python
-from python_docstring_markdown import crawl
+load("@tavern_helpers.star", "time")
 
-# Generate documentation for a package
-docs_content = crawl("./src/my_package")
-
-# Save to a file
-with open("docs/api.md", "w") as f:
-    f.write(docs_content)
+for i in range(0, 3):
+    resp = run_stage("poll", continue_on_fail=True)
+    if not resp.failed:
+        break
+    time.sleep(1)  # Wait 1 second before retry
 ```
 
-## Documentation
+**Methods:**
 
-See the [DOCUMENTATION.md](DOCUMENTATION.md) file for more information. It also serves as an example of how the
-documentation is generated.
+<a name="starlark-tavern_helpers-time-sleep"></a>
+#### 🅵 starlark\.tavern\_helpers\.time\.sleep
 
-## Contributing
+```python
+def sleep(seconds):
+```
 
-I welcome feedback and contributions!
+Sleep for specified seconds\.
 
-## License
+**Parameters:**
 
-CC-0 1.0 Universal. See the [LICENSE](LICENSE) file for more information.
+- **seconds**: Number of seconds to sleep \(can be float\)
+
+**Examples:**
+
+```python
+time.sleep(0.5)  # Sleep for 500ms
+```
+```
