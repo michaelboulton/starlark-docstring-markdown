@@ -1,10 +1,41 @@
 import difflib
 import os
+import re
 from pathlib import Path
 
 import pytest
 
-from starlark_docstring_markdown.generate import MarkdownRenderer
+from starlark_docstring_markdown.generate import MarkdownRenderer, crawl_modules
+
+
+def test_every_link_has_a_target(tmp_path):
+    """Every in-page link points at an id that the page defines."""
+    pkg_dir = tmp_path / "test_pkg"
+    pkg_dir.mkdir()
+    (pkg_dir / "helpers.star").write_text(
+        '''"""Helpers."""
+
+def run(name):
+    """Run something."""
+
+def _sleep(seconds):
+    """Sleep."""
+
+time = struct(sleep=_sleep)
+"""Time utilities."""
+'''
+    )
+    output_path = tmp_path / "out.md"
+
+    MarkdownRenderer().render(crawl_modules(pkg_dir), output_path)
+    content = output_path.read_text(encoding="utf8")
+
+    links = set(re.findall(r"\]\(#([^)]+)\)", content))
+    targets = set(re.findall(r'<span id="([^"]+)"></span>', content))
+
+    # module, function and struct from the tables of contents
+    assert len(links) == 3
+    assert links <= targets
 
 
 @pytest.fixture(scope="session")
