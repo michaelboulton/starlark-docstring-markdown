@@ -395,7 +395,7 @@ class MarkdownRenderer:
         lines: list[str] = []
         header_prefix = "#" * level
         # Module header with an HTML anchor.
-        lines.append(f'<a name="{self.anchor(module.fully_qualified_name)}"></a>')
+        lines.append(self.target(module.fully_qualified_name))
         lines.append(
             f"{header_prefix} 🅼 {escaped_markdown(module.fully_qualified_name)}"
         )
@@ -447,9 +447,7 @@ class MarkdownRenderer:
                 lines.extend(self.render_struct(struct, level=level + 1))
             lines.append("")
         if module.exports:
-            lines.append(
-                f'<a name="{self.anchor(module.fully_qualified_name)}-exports"></a>'
-            )
+            lines.append(self.target(f"{module.fully_qualified_name}-exports"))
             lines.append(f"{header_prefix}# Exports")
             lines.append("")
             for exp in module.exports:
@@ -468,7 +466,7 @@ class MarkdownRenderer:
         """
         lines: list[str] = []
         header_prefix = "#" * level
-        lines.append(f'<a name="{self.anchor(struct.name)}"></a>')
+        lines.append(self.target(struct.fully_qualified_name))
         lines.append(f"{header_prefix} 🆂 {escaped_markdown(struct.name)}")
         lines.append("")
         if struct.docstring:
@@ -492,7 +490,7 @@ class MarkdownRenderer:
         """
         lines: list[str] = []
         header_prefix = "#" * level
-        lines.append(f'<a name="{self.anchor(func.fully_qualified_name)}"></a>')
+        lines.append(self.target(func.fully_qualified_name))
         lines.append(f"{header_prefix} 🅵 {escaped_markdown(func.fully_qualified_name)}")
         lines.append("")
         lines.append("```python")
@@ -585,6 +583,13 @@ class MarkdownRenderer:
         This implementation replaces dots with hyphens.
         """
         return fq_name.replace(".", "-")
+
+    def target(self, fq_name: str) -> str:
+        """
+        Generate the HTML element that links to a fully qualified name point at.
+        """
+        # A span, because MyST does not treat <a name="..."> or <a id="..."> as a link target
+        return f'<span id="{self.anchor(fq_name)}"></span>'
 
     def link(
         self,

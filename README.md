@@ -42,7 +42,7 @@ Example:
 Results in:
 
 ```markdown
-<a name="time"></a>
+<span id="starlark-tavern_helpers-time"></span>
 ### 🆂 time
 
 Time utilities for delays and timing operations\.
@@ -64,7 +64,7 @@ for i in range(0, 3):
 
 **Methods:**
 
-<a name="starlark-tavern_helpers-time-sleep"></a>
+<span id="starlark-tavern_helpers-time-sleep"></span>
 #### 🅵 starlark\.tavern\_helpers\.time\.sleep
 
 \`\`\`python
